@@ -144,7 +144,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
       role: user.role,
     });
 
-    await createAuditLog({
+    void createAuditLog({
       companyId: user.companyId,
       userId: user.id,
       action: 'USER_LOGIN',

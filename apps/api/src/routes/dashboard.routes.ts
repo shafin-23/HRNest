@@ -16,20 +16,19 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const today = getTodayUtcDate();
     const startOfMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
 
+    // Consolidated parallel queries (6 queries instead of 9+) for fast cloud DB latency
     const [
-      totalEmployees,
-      newThisMonth,
-      onLeaveCount,
+      employees,
       pendingLeaveRequests,
       presentToday,
       openPositions,
       totalCandidates,
       departments,
-      allEmployees,
     ] = await Promise.all([
-      prisma.employee.count({ where: { companyId, status: { not: 'INACTIVE' } } }),
-      prisma.employee.count({ where: { companyId, joinDate: { gte: startOfMonth } } }),
-      prisma.employee.count({ where: { companyId, status: 'ON_LEAVE' } }),
+      prisma.employee.findMany({
+        where: { companyId, status: { not: 'INACTIVE' } },
+        select: { status: true, joinDate: true },
+      }),
       prisma.leaveRequest.count({ where: { companyId, status: 'PENDING' } }),
       prisma.attendance.count({
         where: { companyId, date: today, status: { in: ['PRESENT', 'LATE'] } },
@@ -38,17 +37,21 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       prisma.candidate.count({ where: { companyId } }),
       prisma.department.findMany({
         where: { companyId },
-        include: {
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          headEmployeeId: true,
+          head: { select: { fullName: true } },
           _count: { select: { employees: true } },
         },
         orderBy: { employees: { _count: 'desc' } },
       }),
-      prisma.employee.findMany({
-        where: { companyId, status: { not: 'INACTIVE' } },
-        select: { joinDate: true },
-      }),
     ]);
 
+    const totalEmployees = employees.length;
+    const newThisMonth = employees.filter((e) => e.joinDate >= startOfMonth).length;
+    const onLeaveCount = employees.filter((e) => e.status === 'ON_LEAVE').length;
     const attendanceRate =
       totalEmployees > 0 ? Math.round((presentToday / totalEmployees) * 100) : 0;
 
@@ -56,8 +59,10 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const headcountGrowth: { month: string; count: number }[] = [];
     for (let i = 5; i >= 0; i--) {
-      const ref = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - i + 1, 0, 23, 59, 59));
-      const count = allEmployees.filter((e) => e.joinDate <= ref).length;
+      const ref = new Date(
+        Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - i + 1, 0, 23, 59, 59)
+      );
+      const count = employees.filter((e) => e.joinDate <= ref).length;
       headcountGrowth.push({
         month: monthNames[ref.getUTCMonth()],
         count,
@@ -68,6 +73,15 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       id: dept.id,
       name: dept.name,
       count: dept._count.employees,
+    }));
+
+    const departmentOptions = departments.map((dept) => ({
+      id: dept.id,
+      name: dept.name,
+      description: dept.description,
+      headEmployeeId: dept.headEmployeeId,
+      headName: dept.head?.fullName ?? 'Unassigned',
+      employeeCount: dept._count.employees,
     }));
 
     res.json({
@@ -83,6 +97,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       },
       headcountGrowth,
       byDepartment,
+      departments: departmentOptions,
     });
   } catch (err) {
     next(err);

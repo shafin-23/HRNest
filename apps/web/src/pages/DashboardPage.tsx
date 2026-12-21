@@ -37,6 +37,7 @@ interface DashboardData {
   };
   headcountGrowth: { month: string; count: number }[];
   byDepartment: { id: string; name: string; count: number }[];
+  departments?: DepartmentItem[];
 }
 
 export function DashboardPage() {
@@ -53,12 +54,11 @@ export function DashboardPage() {
   const fetchDashboard = useCallback(async () => {
     setError('');
     try {
-      const [dashRes, deptRes] = await Promise.all([
-        api.get<DashboardData>('/dashboard'),
-        api.get<{ departments: DepartmentItem[] }>('/departments'),
-      ]);
+      const dashRes = await api.get<DashboardData>('/dashboard');
       setData(dashRes.data);
-      setDepartments(deptRes.data.departments);
+      if (dashRes.data.departments) {
+        setDepartments(dashRes.data.departments);
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load dashboard data'));
     } finally {

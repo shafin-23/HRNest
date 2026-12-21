@@ -1,13 +1,13 @@
 import { motion } from 'framer-motion';
 import { CheckCircle2, ShieldCheck, TrendingUp, Users } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandLogo';
 import { EASE_SMOOTH } from '../components/MotionPrimitives';
 import { OfficeHeroBackdrop } from '../components/OfficeHeroBackdrop';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getApiErrorMessage } from '../lib/api';
+import { api, getApiErrorMessage } from '../lib/api';
 
 const DEMO_ACCOUNTS = [
   { label: 'Admin', email: 'sara@acme.com', password: 'password123' },
@@ -24,11 +24,19 @@ export function LoginPage() {
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [slowWakeup, setSlowWakeup] = useState(false);
+
+  // Silently wake up Render free-tier backend as soon as Login page opens
+  useEffect(() => {
+    api.get('/health').catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
+    setSlowWakeup(false);
+    const slowTimer = setTimeout(() => setSlowWakeup(true), 3500);
     try {
       await login(email, password);
       showToast('Welcome back to HRNest!', 'success');
@@ -36,7 +44,9 @@ export function LoginPage() {
     } catch (err) {
       setError(getApiErrorMessage(err, 'Unable to sign in'));
     } finally {
+      clearTimeout(slowTimer);
       setSubmitting(false);
+      setSlowWakeup(false);
     }
   };
 
@@ -180,7 +190,11 @@ export function LoginPage() {
               disabled={submitting}
               className="w-full cursor-pointer rounded-xl bg-[#057A55] px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-900/15 transition-colors hover:bg-[#046C4E] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {submitting ? 'Signing in...' : 'Sign in'}
+              {submitting
+                ? slowWakeup
+                  ? 'Waking up server (first load)...'
+                  : 'Signing in...'
+                : 'Sign in'}
             </motion.button>
           </form>
 
