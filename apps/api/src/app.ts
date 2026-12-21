@@ -22,10 +22,21 @@ import settingsRoutes from './routes/settings.routes';
 
 const app = express();
 
+const allowedOrigins = env.CLIENT_URL.split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 app.use(helmet());
 app.use(
   cors({
-    origin: env.CLIENT_URL.split(',').map((o) => o.trim()),
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const clean = origin.replace(/\/+$/, '');
+      if (allowedOrigins.includes(clean) || allowedOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
     credentials: true,
   })
 );

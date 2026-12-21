@@ -7,7 +7,7 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 65000,
 });
 
 api.interceptors.request.use((config) => {
@@ -31,8 +31,11 @@ api.interceptors.response.use(
 
 export function getApiErrorMessage(err: unknown, fallback = 'Something went wrong'): string {
   if (axios.isAxiosError(err)) {
+    if (err.code === 'ECONNABORTED') {
+      return 'Server took too long to respond (Render free tier cold start). Please try again in a few seconds.';
+    }
     if (!err.response) {
-      return 'Cannot reach HRNest API server. Make sure the backend is running.';
+      return 'Cannot reach HRNest API server. Check VITE_API_URL, Render status, or CORS CLIENT_URL.';
     }
     const data = err.response.data as { error?: string; details?: Record<string, string[]> };
     if (data?.details) {
