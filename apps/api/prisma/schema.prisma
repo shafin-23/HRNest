@@ -1,0 +1,550 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  HR_MANAGER
+  EMPLOYEE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  PROBATION
+  INACTIVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  ON_LEAVE
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  CASUAL
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PayrollStatus {
+  PENDING
+  PAID
+}
+
+enum JobStatus {
+  OPEN
+  CLOSED
+  DRAFT
+}
+
+enum CandidateStage {
+  APPLIED
+  SCREENING
+  INTERVIEW
+  OFFER
+  HIRED
+  REJECTED
+}
+
+enum AnnouncementPriority {
+  INFO
+  EVENT
+  URGENT
+}
+
+enum OnboardingCategory {
+  WELCOME
+  DOCUMENT
+  DEPARTMENT_MANAGER
+  EQUIPMENT
+}
+
+enum SettlementStatus {
+  PENDING
+  IN_PROGRESS
+  SETTLED
+}
+
+enum NotificationType {
+  LEAVE
+  EMPLOYEE
+  PAYROLL
+  ANNOUNCEMENT
+  LIFECYCLE
+  DOCUMENT
+  PERFORMANCE
+}
+
+enum DocumentCategory {
+  CV_RESUME
+  NID_PASSPORT
+  CONTRACT
+  CERTIFICATE
+  OTHER
+}
+
+enum GoalStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  AT_RISK
+}
+
+enum ReviewStatus {
+  DRAFT
+  SUBMITTED
+  ACKNOWLEDGED
+}
+
+enum CalendarEventType {
+  HOLIDAY
+  COMPANY_EVENT
+  MEETING
+  DEADLINE
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  industry  String   @default("Software")
+  workWeek  String   @default("Sun – Thu")
+  currency  String   @default("BDT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  departments   Department[]
+  employees     Employee[]
+  attendance    Attendance[]
+  leaveRequests LeaveRequest[]
+  payrolls      Payroll[]
+  jobPostings       JobPosting[]
+  candidates        Candidate[]
+  auditLogs         AuditLog[]
+  announcements     Announcement[]
+  onboardingTasks   OnboardingTask[]
+  offboardingCases  OffboardingCase[]
+  notifications     Notification[]
+  documents         EmployeeDocument[]
+  performanceGoals  PerformanceGoal[]
+  performanceReviews PerformanceReview[]
+  calendarEvents    CalendarEvent[]
+
+  @@map("companies")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  companyId    String
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole @default(EMPLOYEE)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company              Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee             Employee?
+  reviewedLeaveRequests  LeaveRequest[]          @relation("LeaveReviewer")
+  auditLogs              AuditLog[]
+  announcements          Announcement[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  uploadedDocuments      EmployeeDocument[]      @relation("DocumentUploader")
+  givenReviews           PerformanceReview[]     @relation("PerformanceReviewer")
+  createdEvents          CalendarEvent[]         @relation("CalendarEventCreator")
+
+  @@index([companyId])
+  @@map("users")
+}
+
+model Department {
+  id             String   @id @default(cuid())
+  companyId      String
+  name           String
+  description    String?
+  headEmployeeId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  head        Employee?    @relation("DepartmentHead", fields: [headEmployeeId], references: [id], onDelete: SetNull)
+  employees   Employee[]   @relation("DepartmentMembers")
+  jobPostings JobPosting[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("departments")
+}
+
+model Employee {
+  id           String         @id @default(cuid())
+  companyId    String
+  userId       String?        @unique
+  employeeCode String
+  fullName     String
+  email        String
+  phone        String?
+  departmentId String?
+  roleTitle    String
+  status       EmployeeStatus @default(ACTIVE)
+  baseSalary   Decimal        @default(0) @db.Decimal(12, 2)
+  allowances   Decimal        @default(0) @db.Decimal(12, 2)
+  deductions   Decimal        @default(0) @db.Decimal(12, 2)
+  joinDate     DateTime       @default(now())
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  company           Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user              User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department        Department?    @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  headedDepartments Department[]   @relation("DepartmentHead")
+  attendance         Attendance[]
+  leaveRequests      LeaveRequest[]
+  payrolls           Payroll[]
+  onboardingTasks    OnboardingTask[]
+  offboardingCase    OffboardingCase?
+  documents          EmployeeDocument[]
+  performanceGoals   PerformanceGoal[]
+  performanceReviews PerformanceReview[]
+
+  @@unique([companyId, employeeCode])
+  @@unique([companyId, email])
+  @@index([companyId])
+  @@index([departmentId])
+  @@map("employees")
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  companyId   String
+  employeeId  String
+  date        DateTime         @db.Date
+  checkIn     DateTime?
+  checkOut    DateTime?
+  workMinutes Int?
+  status      AttendanceStatus @default(PRESENT)
+  notes       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([companyId, date])
+  @@map("attendance")
+}
+
+model LeaveRequest {
+  id           String      @id @default(cuid())
+  companyId    String
+  employeeId   String
+  leaveType    LeaveType
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  days         Int
+  reason       String?
+  status       LeaveStatus @default(PENDING)
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  reviewedBy User?    @relation("LeaveReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([employeeId])
+  @@map("leave_requests")
+}
+
+model Payroll {
+  id          String        @id @default(cuid())
+  companyId   String
+  employeeId  String
+  month       Int
+  year        Int
+  basicSalary Decimal       @db.Decimal(12, 2)
+  allowances  Decimal       @default(0) @db.Decimal(12, 2)
+  deductions  Decimal       @default(0) @db.Decimal(12, 2)
+  netPay      Decimal       @db.Decimal(12, 2)
+  status      PayrollStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, month, year])
+  @@index([companyId, year, month])
+  @@map("payroll")
+}
+
+model JobPosting {
+  id             String    @id @default(cuid())
+  companyId      String
+  departmentId   String?
+  title          String
+  location       String    @default("Dhaka, Bangladesh (Hybrid)")
+  employmentType String    @default("Full-time")
+  salaryRange    String?
+  description    String?
+  status         JobStatus @default(OPEN)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  candidates Candidate[]
+
+  @@index([companyId, status])
+  @@map("job_postings")
+}
+
+model Candidate {
+  id            String         @id @default(cuid())
+  companyId     String
+  jobPostingId  String
+  fullName      String
+  email         String
+  phone         String?
+  resumeUrl     String?
+  stage         CandidateStage @default(APPLIED)
+  interviewDate DateTime?
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, stage])
+  @@index([jobPostingId])
+  @@map("candidates")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  companyId String
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@map("audit_logs")
+}
+
+model Announcement {
+  id        String               @id @default(cuid())
+  companyId String
+  authorId  String?
+  title     String
+  content   String
+  priority  AnnouncementPriority @default(INFO)
+  pinned    Boolean              @default(false)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  author  User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, pinned, createdAt])
+  @@map("announcements")
+}
+
+model OnboardingTask {
+  id            String             @id @default(cuid())
+  companyId     String
+  employeeId    String
+  title         String
+  category      OnboardingCategory @default(WELCOME)
+  assignedTo    String?
+  equipmentItem String?
+  completed     Boolean            @default(false)
+  completedAt   DateTime?
+  dueDate       DateTime?          @db.Date
+  notes         String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, employeeId])
+  @@map("onboarding_tasks")
+}
+
+model OffboardingCase {
+  id                 String           @id @default(cuid())
+  companyId          String
+  employeeId         String           @unique
+  reason             String
+  resignationDate    DateTime         @db.Date
+  lastWorkingDay     DateTime         @db.Date
+  exitInterviewDone  Boolean          @default(false)
+  exitInterviewNotes String?
+  assetsChecklist    Json
+  settlementStatus   SettlementStatus @default(PENDING)
+  settlementAmount   Decimal?         @db.Decimal(12, 2)
+  accountDeactivated Boolean          @default(false)
+  deactivatedAt      DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("offboarding_cases")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  companyId String
+  userId    String
+  type      NotificationType @default(ANNOUNCEMENT)
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([companyId])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  leaveUpdates       Boolean  @default(true)
+  newEmployee        Boolean  @default(true)
+  payrollProcessed   Boolean  @default(true)
+  announcements      Boolean  @default(true)
+  documentExpiry     Boolean  @default(true)
+  performanceReviews Boolean  @default(true)
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model EmployeeDocument {
+  id           String           @id @default(cuid())
+  companyId    String
+  employeeId   String
+  uploadedById String?
+  title        String
+  category     DocumentCategory @default(OTHER)
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  fileData     String           @db.Text
+  expiresAt    DateTime?        @db.Date
+  hrOnly       Boolean          @default(true)
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, category])
+  @@index([employeeId])
+  @@index([expiresAt])
+  @@map("employee_documents")
+}
+
+model PerformanceGoal {
+  id          String     @id @default(cuid())
+  companyId   String
+  employeeId  String
+  title       String
+  description String?
+  quarter     String     @default("Q4 2026")
+  progress    Int        @default(0)
+  status      GoalStatus @default(IN_PROGRESS)
+  dueDate     DateTime?  @db.Date
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, quarter])
+  @@index([employeeId])
+  @@map("performance_goals")
+}
+
+model PerformanceReview {
+  id           String       @id @default(cuid())
+  companyId    String
+  employeeId   String
+  reviewerId   String?
+  period       String       @default("Q4 2026")
+  rating       Int
+  strengths    String?
+  improvements String?
+  comments     String?
+  status       ReviewStatus @default(SUBMITTED)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  reviewer User?    @relation("PerformanceReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, period])
+  @@index([employeeId])
+  @@map("performance_reviews")
+}
+
+model CalendarEvent {
+  id          String            @id @default(cuid())
+  companyId   String
+  createdById String?
+  title       String
+  description String?
+  eventType   CalendarEventType @default(COMPANY_EVENT)
+  startDate   DateTime          @db.Date
+  endDate     DateTime          @db.Date
+  allDay      Boolean           @default(true)
+  location    String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("CalendarEventCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, startDate])
+  @@map("calendar_events")
+}

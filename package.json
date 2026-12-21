@@ -1,0 +1,20 @@
+{
+  "name": "hrnest-monorepo",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm --prefix apps/api run dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "build:api": "npm --prefix apps/api run build",
+    "build:web": "npm --prefix apps/web run build",
+    "build": "npm run build:api && npm run build:web",
+    "db:up": "docker compose up -d",
+    "db:local": "node apps/api/scripts/local-pg.mjs",
+    "db:down": "docker compose down",
+    "db:generate": "npm --prefix apps/api run prisma:generate",
+    "db:push": "npm --prefix apps/api run prisma:push",
+    "db:migrate": "npm --prefix apps/api run prisma:migrate",
+    "db:seed": "npm --prefix apps/api run prisma:seed",
+    "db:studio": "npm --prefix apps/api run prisma:studio"
+  }
+}
